@@ -1,0 +1,40 @@
+name: Diagnóstico de tiendas
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/diagnostico-tiendas.yml'
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Probar endpoints públicos y moneda
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, json, time
+          stores = [
+              ("GOM", "https://gameofmagicsingles.cl", "warren-soultrader-modern-horizons-3-prerelese-promos"),
+              ("P2W", "https://www.paytowin.cl", "warren-soultrader-modern-horizons-3"),
+          ]
+          for name, base, slug in stores:
+              for path in ["/cart.js", "/products.json?limit=2", "/search/suggest.json?q=Warren%20Soultrader&resources%5Btype%5D=product", "/search?q=Warren%20Soultrader&type=product", "/products/"+slug+".js"]:
+                  try:
+                      req = urllib.request.Request(base+path, headers={"User-Agent":"Grimoire catalog connectivity test", "Accept":"application/json,text/html", "Origin":"https://trizmegist.github.io"})
+                      with urllib.request.urlopen(req, timeout=15) as r:
+                          raw = r.read(2000000)
+                          print(name, path, r.status, r.headers.get("Content-Type"), "CORS:",r.headers.get("Access-Control-Allow-Origin"), "bytes:",len(raw), flush=True)
+                          try:
+                              d=json.loads(raw)
+                              print("JSON keys:", list(d)[:12], "currency:",d.get("currency"), flush=True)
+                              products=d.get("products") or d.get("resources",{}).get("results",{}).get("products") or ([d] if "variants" in d else [])
+                              for p in products[:2]:
+                                  print("PRODUCT:",p.get("title"),p.get("handle"),"variants:",[{k:v.get(k) for k in ("id","title","price","available")} for v in (p.get("variants") or [])[:4]], flush=True)
+                          except (ValueError, AttributeError): pass
+                  except Exception as e:
+                      print(name,path,type(e).__name__,str(e),flush=True)
+                  time.sleep(1)
+          PY
