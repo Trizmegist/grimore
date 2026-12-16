@@ -705,7 +705,16 @@ async function scanNameOnlyMatch(s,read,valid,exactOnly=false){
  if(valid()&&!found.size){
  const q=titles[0];
  const suggested=await get('https://api.scryfall.com/cards/autocomplete?q='+encodeURIComponent(q)+'&include_extras=false');
- for(const n of (suggested?.data||[]).slice(0,4))push(await get('https://api.scryfall.com/cards/named?exact='+encodeURIComponent(n)));
+ const names=[...new Set((suggested?.data||[]).slice(0,4))];let remaining=names;
+  if(names.length>1&&valid()){
+   try{
+    const batch=await api('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifiers:names.map(name=>({name}))})});
+    if(!valid())return {ranked:[],strong:false};
+    const cards=batch?.data||[];cards.forEach(push);
+    remaining=names.filter(n=>!cards.some(c=>scanNames(c).some(x=>scanNorm(x)===scanNorm(n))));
+   }catch(e){if(/429|rate limit|l[ií]mite de scryfall/i.test(e.message||''))throw e}
+  }
+  for(const n of remaining){if(!valid())break;push(await get('https://api.scryfall.com/cards/named?exact='+encodeURIComponent(n)));}
  }
  // Spanish/other printed names, with partial token search if OCR contains junk.
  if(valid()&&!found.size){
@@ -870,9 +879,9 @@ function openingSim(entries,get,role,iterations=10000,rng=Math.random){
  const d=active();if(!d)return;const vs=variants(d);if(!vs.length)return;
  if(!comparison||comparison.deck!==d.id)comparison={deck:d.id,left:vs[1]?.key||'now',right:'now'};
  const a=vs.find(x=>x.key===($('studioleft')?.value||comparison.left))||vs[0],b=vs.find(x=>x.key===($('studioright')?.value||comparison.right))||vs[0];comparison={deck:d.id,left:a.key,right:b.key};
- const delta=diffEntries(a.entries,b.entries,card),ta={...d,entries:a.entries},tb={...d,entries:b.entries},aa=analyze(ta),bb=analyze(tb),pa=priceSummary(ta),pb=priceSummary(tb),n=xs=>xs.reduce((s,x)=>s+x.qty,0);
+ const batch=d.ai?.batch;const entriesKey=es=>JSON.stringify(es.map(e=>[e.id,e.qty,!!e.cmd]).sort((x,y)=>JSON.stringify(x).localeCompare(JSON.stringify(y))));const reasons=batch?.before&&Array.isArray(batch.changes)&&entriesKey(a.entries)===entriesKey(batch.before)&&b.key==='now'&&batch.after===deckSignature(d)?batch.changes:[];const delta=diffEntries(a.entries,b.entries,card),ta={...d,entries:a.entries},tb={...d,entries:b.entries},aa=analyze(ta),bb=analyze(tb),pa=priceSummary(ta),pb=priceSummary(tb),n=xs=>xs.reduce((s,x)=>s+x.qty,0);
  const rows=[['Cartas',count(ta),count(tb)],['Tierras',aa.lands,bb.lands],['Maná medio',aa.avg,bb.avg],...Array.from(new Set([...Object.keys(aa.roleCounts),...Object.keys(bb.roleCounts)])).sort().map(k=>[k,aa.roleCounts[k]||0,bb.roleCounts[k]||0]),['USD ref.',pa.sum,pb.sum]],v=x=>Number.isInteger(x)?String(x):x.toFixed(2),opts=k=>vs.map(x=>`<option value="${E(x.key)}" ${x.key===k?'selected':''}>${E(x.label)}</option>`).join('');
- modal('Comparador · '+d.name,`<div class="stack"><div class="studio-diff"><label>Antes<select id="studioleft">${opts(a.key)}</select></label><label>Después<select id="studioright">${opts(b.key)}</select></label></div><div class="flex">${btn('Guardar versión','studiopin')}${btn('Historial','history')}${btn('Duplicar actual','studioclone')}</div><div class="studio-diff"><div class="panel"><h3 class="out">−${n(delta.out)} retiradas</h3>${diffList(delta.out,'out')}</div><div class="panel"><h3 class="in">+${n(delta.inc)} agregadas</h3>${diffList(delta.inc,'in')}</div></div><small>Compara copias, edición y zona de mando. Un cambio de edición aparece como retiro y alta; no se inventan pares de reemplazo.</small><div class="panel"><table class="studio-table"><thead><tr><th>Indicador</th><th>Antes</th><th>Después</th><th>Δ</th></tr></thead><tbody>${rows.map(([k,x,y])=>`<tr><td>${E(k)}</td><td>${v(x)}</td><td>${v(y)}</td><td>${y>x?'+':''}${v(y-x)}</td></tr>`).join('')}</tbody></table><small>Valor de referencia actual, no histórico. ${pa.missing} y ${pb.missing} copias sin precio.</small></div></div>`);
+ modal('Comparador · '+d.name,`<div class="stack"><div class="studio-diff"><label>Antes<select id="studioleft">${opts(a.key)}</select></label><label>Después<select id="studioright">${opts(b.key)}</select></label></div><div class="flex">${btn('Guardar versión','studiopin')}${btn('Historial','history')}${btn('Duplicar actual','studioclone')}</div><div class="studio-diff"><div class="panel"><h3 class="out">−${n(delta.out)} retiradas</h3>${diffList(delta.out,'out')}</div><div class="panel"><h3 class="in">+${n(delta.inc)} agregadas</h3>${diffList(delta.inc,'in')}</div></div><small>Compara copias, edición y zona de mando. Un cambio de edición aparece como retiro y alta; no se inventan pares de reemplazo.</small>${reasons.length?`<div class="panel"><h3>Motivos del último lote de cambios</h3>${reasons.map(x=>`<div class="listrow"><div class="grow"><strong>${E(x.remove)} → ${E(x.add)}</strong><br><small>${E(x.reason||'Sin motivo registrado')}</small></div></div>`).join('')}</div>`:''}<div class="panel"><table class="studio-table"><thead><tr><th>Indicador</th><th>Antes</th><th>Después</th><th>Δ</th></tr></thead><tbody>${rows.map(([k,x,y])=>`<tr><td>${E(k)}</td><td>${v(x)}</td><td>${v(y)}</td><td>${y>x?'+':''}${v(y-x)}</td></tr>`).join('')}</tbody></table><small>Valor de referencia actual, no histórico. ${pa.missing} y ${pb.missing} copias sin precio.</small></div></div>`);
  }
  actions.studiocompare=()=>{comparison=null;modal('Comparador','');showCompare()};
  actions.studiopin=()=>{const d=active();if(!d)return;const label=prompt('Nombre de la versión','Versión '+(pins(d).length+1));if(!label?.trim())return;d.checkpoints=[{at:new Date().toISOString(),label:label.trim().slice(0,80),entries:copyEntries(d.entries)},...pins(d)].slice(0,30);save();actions.studiocompare();toast('Versión guardada. Máximo 30 por mazo.')};
