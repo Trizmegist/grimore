@@ -186,7 +186,7 @@ function nav(){for(const id of ['nav','bottomnav'])$(id).innerHTML=tabs.map(([k,
 function render(){nav();$('title').textContent=({decks:'Mis mazos',library:'Biblioteca',collection:'Mi colección',analysis:'Análisis del mazo',ai:'Asistente estratégico',quote:'Cotización de cartas',settings:'Ajustes'})[page];$('view').innerHTML=({decks:renderDecks,library:renderLibrary,collection:renderCollection,analysis:renderAnalysis,ai:renderAI,quote:renderQuote,settings:renderSettings})[page]();if(storageError)$('view').insertAdjacentHTML('afterbegin','<div class="notice error">El almacenamiento local no está disponible. Exporta tus datos antes de cerrar.</div>');if(page==='decks')queuePriceHydration()}
 function go(p){if(!tabs.some(x=>x[0]===p))return;page=p;close();render();window.scrollTo(0,0)}function snapshot(d){d.history=[{at:new Date().toISOString(),entries:JSON.parse(JSON.stringify(d.entries))},...(d.history||[])].slice(0,15)}function mutate(d,fn){snapshot(d);fn();save();render()}function createDeck(name,entries=[]){const d={id:uuid(),name:name.trim()||'Nuevo mazo',entries,history:[]};state.decks.push(d);state.active=d.id;save();go('decks');return d}
 function add(c,asCmd=false){const d=active();if(!d){toast('Crea o selecciona un mazo primero.',true);return}const existing=d.entries.find(e=>same(card(e.id),c));if(!asCmd&&existing?.cmd){toast('La carta ya es comandante.');return}if(asCmd&&existing?.cmd){toast('Ya es comandante.');return}if(asCmd&&cmd(d).length>=2&&!existing?.cmd){toast('Ya tienes dos comandantes.',true);return}remember(c);mutate(d,()=>{if(existing){if(asCmd){existing.cmd=true;existing.qty=1}else if(!existing.cmd)existing.qty++;else toast('La carta ya es comandante.')}else d.entries.push({id:c.id,qty:1,cmd:asCmd})});toast(asCmd?'Comandante asignado.':'Carta agregada al mazo.');if(detailId&&$('modal').open)showCard(card(detailId),detailFace)}
-function renderDecks(){const d=active();return `<div class="hero"><div><div class="eyebrow">TU ESPACIO DE JUEGO</div><h2>Construye tu próxima partida.</h2><p>Organiza, modifica y compara tus mazos de Commander.</p></div>${btn('+ Nuevo mazo','newdeck','','primary')}</div><div class="flex">${btn('Importar precon','precons')}${btn('Importar lista','importlist')}${btn('Importar JSON','importdeck')}</div><div class="section"><h2>Biblioteca de mazos</h2><small>${state.decks.length} guardados</small></div><div class="deckgrid">${state.decks.map(x=>{const c=card(cmd(x)[0]?.id);const a=safeURL(imageURL(c,'art_crop'));return `<button class="deckcard" data-action="selectdeck" data-id="${E(x.id)}"><div class="deckart">${a?`<img src="${a}" alt="" loading="lazy">`:''}</div><div class="deckbody"><div class="eyebrow">${x.id===state.active?'MAZO ACTIVO':'COMMANDER'}</div><h3>${E(x.name)}</h3><div class="flex between"><span>${manaCI(identity(x))}</span><small>${count(x)}/100 cartas</small></div></div></button>`}).join('')||empty('Aún no tienes mazos. Crea uno o importa un preconstruido.')}</div>${d?renderEditor(d):''}`}
+function renderDecks(){const d=active();return `<div class="hero"><div><div class="eyebrow">TU ESPACIO DE JUEGO</div><h2>Construye tu próxima partida.</h2><p>Organiza, modifica y compara tus mazos de Commander.</p></div>${btn('+ Nuevo mazo','newdeck','','primary')}</div><div class="flex">${btn('Importar precon','precons')}${btn('Importar desde Moxfield','moxfield')}${btn('Importar lista','importlist')}${btn('Importar JSON','importdeck')}</div><div class="section"><h2>Biblioteca de mazos</h2><small>${state.decks.length} guardados</small></div><div class="deckgrid">${state.decks.map(x=>{const c=card(cmd(x)[0]?.id);const a=safeURL(imageURL(c,'art_crop'));return `<button class="deckcard" data-action="selectdeck" data-id="${E(x.id)}"><div class="deckart">${a?`<img src="${a}" alt="" loading="lazy">`:''}</div><div class="deckbody"><div class="eyebrow">${x.id===state.active?'MAZO ACTIVO':'COMMANDER'}</div><h3>${E(x.name)}</h3><div class="flex between"><span>${manaCI(identity(x))}</span><small>${count(x)}/100 cartas</small></div></div></button>`}).join('')||empty('Aún no tienes mazos. Crea uno o importa un preconstruido.')}</div>${d?renderEditor(d):''}`}
 function renderEditor(d){const entries=d.entries.filter(e=>!e.cmd),groups={};for(const e of entries){const t=typeGroup(card(e.id));(groups[t]??=[]).push(e)}return `<div class="section"><div><div class="eyebrow">EDITOR DE MAZO</div><h2>${E(d.name)}</h2></div><span>${manaCI(identity(d))}</span></div><div class="metricgrid"><div class="metric"><small>Cartas</small><strong>${count(d)}<small>/100</small></strong></div><div class="metric"><small>Comandantes</small><strong>${cmd(d).length}</strong></div><div class="metric"><small>Tierras</small><strong>${entries.filter(e=>typeGroup(card(e.id))==='Tierras').reduce((s,e)=>s+e.qty,0)}</strong></div><div class="metric"><small>Valor ref.</small><strong style="font-size:19px" data-deck-value="${E(d.id)}">$${priceSummary(d).sum.toFixed(2)}</strong><small data-deck-price-note="${E(d.id)}">${E(priceSummaryNote(d))}</small></div></div><div class="decktoolbar flex">${btn('+ Buscar cartas','nav','data-page="library"','primary')}${btn(icon('scan')+' Escanear','scanopen','data-dest="deck"')}${btn('+ Tierras básicas','basiclands')}${btn(deckList?'Cuadrícula':'Lista','deckview')}${btn('Más','deckmenu')}${btn('Analizar','nav','data-page="analysis"')}</div><div class="section"><h3>Comandantes</h3><small>${cmd(d).length}/2</small></div><div class="grid">${cmd(d).map(e=>tile(card(e.id),e.qty)).join('')||empty('Selecciona un comandante desde la biblioteca.')}</div>${Object.entries(groups).sort((a,b)=>a[0].localeCompare(b[0])).map(([g,es])=>`<div class="section"><h3>${g}</h3><small>${es.reduce((s,e)=>s+e.qty,0)}</small></div><div class="${deckList?'panel':'grid'}">${es.sort((a,b)=>card(a.id).name.localeCompare(card(b.id).name)).map(e=>deckList?listRow(card(e.id),e.qty):tile(card(e.id),e.qty)).join('')}</div>`).join('')}`}
 function typeGroup(c){let t=c?.type_line||'';return /Land/.test(t)?'Tierras':/Creature/.test(t)?'Criaturas':/Planeswalker/.test(t)?'Planeswalkers':/Instant/.test(t)?'Instantáneos':/Sorcery/.test(t)?'Conjuros':/Artifact/.test(t)?'Artefactos':/Enchantment/.test(t)?'Encantamientos':/Battle/.test(t)?'Batallas':'Otras'}function listRow(c,q){return `<div class="listrow" data-action="card" data-id="${E(c.id)}" role="button" tabindex="0">${art(c,true)}<div class="grow"><strong>${E(c.printed_name||c.name)}</strong><br><small>${E(c.type_line)}</small></div><span>${mana(c.mana_cost)}</span>${priceSpan(c)}<strong>×${q}</strong></div>`}
 function renderLibrary(){return `<div class="panel filters"><form id="searchform" class="searchrow"><input id="query" placeholder="Nombre, habilidad o consulta Scryfall…" value="${E(filters.q)}" autocomplete="off" enterkeyhint="search"><button class="primary" type="submit" aria-label="Buscar">${icon('search')}</button></form><div class="flex between"><div class="colors">${['W','U','B','R','G','C'].map(c=>btn(mana('{'+c+'}'),'color',`data-color="${c}" aria-pressed="${filters.colors.includes(c)}"`,filters.colors.includes(c)?'on':'')).join('')}</div>${btn('Limpiar','clearfilters','','ghost')}</div><div class="flex">${btn('Tierras básicas','basicsearch','','primary')}${btn('Editar cantidades','basiclands')}</div><div class="filterrow"><select id="typefilter"><option value="">Todos los tipos</option>${['Creature','Artifact','Enchantment','Instant','Sorcery','Land','Planeswalker','Battle'].map((t,i)=>`<option value="${t}" ${filters.type===t?'selected':''}>${['Criatura','Artefacto','Encantamiento','Instantáneo','Conjuro','Tierra','Planeswalker','Batalla'][i]}</option>`).join('')}</select><select id="costfilter"><option value="">Cualquier maná</option>${[0,1,2,3,4,5,6,'7+'].map(n=>`<option value="${n}" ${filters.cost===String(n)?'selected':''}>${n} maná</option>`).join('')}</select><select id="sortfilter">${[['name','Nombre'],['cmc','Valor de maná'],['usd','Precio USD'],['edhrec','Popularidad EDH'],['released','Más recientes']].map(([v,l])=>`<option value="${v}" ${filters.sort===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="flex"><label class="check"><input type="checkbox" id="legalfilter" ${filters.legal?'checked':''}>Legal Commander</label><label class="check"><input type="checkbox" id="compatiblefilter" ${filters.compatible?'checked':''} ${!cmd(active()).length?'disabled':''}>Colores del mazo</label><label class="check"><input type="checkbox" id="printsfilter" ${filters.prints?'checked':''}>Todas las ediciones</label></div><small>Busca nombres en cualquier idioma publicado sin cambiar filtros, o usa <code>o:food</code>, <code>t:creature</code>, <code>set:ltr</code>. Los colores seleccionados limitan la identidad permitida.</small>${langSelect('librarylang')}<small>${active()?'Los controles sobre cada carta están fuera de la imagen. + añade al mazo activo; el contador incluye otras ediciones.':'Selecciona un mazo para usar el botón +.'}</small></div><div class="section"><h2>${searched?`${totalCards.toLocaleString('es-CL')} resultados`:'Explorar cartas'}</h2><small>${searchData.length} visibles</small></div>${searchErr?`<div class="notice error">${E(searchErr)}</div>`:''}${searchBusy?'<p class="status">Consultando Scryfall…</p>':''}<div class="grid" id="results">${searchData.map(c=>libraryTile(c)).join('')}</div>${!searchData.length&&!searchBusy?empty(searched?'No se encontraron cartas. Ajusta la búsqueda.':'Escribe un nombre o selecciona filtros y pulsa Buscar.'):''}${nextPage?`<div class="section" style="justify-content:center">${btn('Cargar más cartas','more','','primary')}</div>`:''}`}
@@ -909,5 +909,158 @@ function openingSim(entries,get,role,iterations=10000,rng=Math.random){
  const baseOCR=scanOCR;scanOCR=async function(s,...args){const t=performance.now();s.studioMetrics={lookups:0,hits:0,ms:0};try{return await baseOCR(s,...args)}finally{if(scanLive(s)){const m=s.studioMetrics;let el=$('studiocrspeed');if(!el){el=document.createElement('small');el.id='studiocrspeed';el.className='studio-small';$('scanstatus')?.insertAdjacentElement('afterend',el)}el.textContent='Lectura '+((performance.now()-t)/1000).toFixed(1)+' s · búsquedas '+m.lookups+' · caché '+m.hits+' · espera de consultas '+(m.ms/1000).toFixed(1)+' s'}}};
  const baseClose=scanClose;scanClose=function(){const was=!!scanSession;baseClose();if(was)setTimeout(()=>{if(!scanSession)queuePriceHydration()},100)};
 })();
+// Moxfield export import: local parsing, exact Scryfall printings, no private API.
+function moxName(s){return String(s||'').normalize('NFC').replace(/[’‘]/g,"'").replace(/\s+\/{1,2}\s+/g,' // ').trim()}
+function moxKey(s){return moxName(s).toLowerCase()}
+function moxUrl(raw){
+ const s=String(raw||'').trim();if(!s)return 'https://moxfield.com/';
+ let u;try{u=new URL(/^https?:\/\//i.test(s)?s:'https://'+s)}catch{throw Error('Pega un enlace válido de Moxfield.')}
+ if(!['https:','http:'].includes(u.protocol)||!['moxfield.com','www.moxfield.com'].includes(u.hostname.toLowerCase())||u.username||u.password||u.port)throw Error('Usa un enlace de moxfield.com/decks/…');
+ const m=u.pathname.match(/^\/decks\/([\w-]{1,100})(?:\/.*)?$/);if(!m)throw Error('Usa un enlace de un mazo: moxfield.com/decks/…');
+ return 'https://moxfield.com/decks/'+m[1];
+}
+function moxParse(raw){
+ let board='main',ignored=0,foil=0;const rows=[];
+ for(const [index,line] of String(raw||'').replace(/^\uFEFF/,'').split(/\r?\n/).entries()){
+  let s=line.trim();if(!s)continue;
+  const heading=s.replace(/^\s*(?:\/\/|#)\s*/,'').replace(/\s*:\s*$/,'').replace(/\s*\(\d+\)\s*$/,'').trim();
+  if(/^(commanders?|comandantes?|command zone)$/i.test(heading)){board='cmd';continue}
+  if(/^(deck|mainboard|main board|main|mazo|mazo principal)$/i.test(heading)){board='main';continue}
+  if(/^(sideboard|side board|maybeboard|maybe board|maybe-board|considering|tokens?|companions?|compañeros?|outside the game|wish ?list)$/i.test(heading)){board='ignore';continue}
+  if(/^(\/\/|#)/.test(s))continue;
+  const m=s.match(/^(\d+)\s*x?\s+(.+)$/i);
+  if(!m)throw Error('Línea '+(index+1)+': se esperaba cantidad y carta. Usa Copy for Moxfield o Copy Plain Text.');
+  const qty=Number(m[1]);if(!Number.isSafeInteger(qty)||qty<1||qty>500)throw Error('Cantidad inválida en línea '+(index+1)+'.');
+  if(board==='ignore'){ignored+=qty;continue}
+  s=m[2].trim().replace(/\s+#[^\s#].*$/,'').trim(); // Optional Moxfield tags are not card names.
+  const finish=s.match(/\s+\*([FE])\*\s*$/i);if(finish){foil+=qty;s=s.slice(0,finish.index).trim()}
+  const print=s.match(/\s+\(([A-Z0-9]{2,12})\)\s+([^\s]+)$/i);
+  let set='',cn='';if(print){set=print[1].toLowerCase();cn=print[2];s=s.slice(0,print.index)}
+  const name=moxName(s);if(!name||name.length>240)throw Error('Nombre inválido en línea '+(index+1)+'.');
+  rows.push({name,qty,cmd:board==='cmd',set,cn});
+ }
+ const total=rows.reduce((n,r)=>n+r.qty,0),commanders=rows.filter(r=>r.cmd);
+ if(!total||total>500)throw Error('La lista debe contener entre 1 y 500 cartas del mazo principal.');
+ if(commanders.length>2||commanders.some(r=>r.qty!==1)||new Set(commanders.map(r=>moxKey(r.name))).size!==commanders.length)throw Error('La zona de mando admite hasta dos comandantes distintos, una copia de cada uno.');
+ return {rows,total,ignored,foil};
+}
+function moxMatches(c,r,exact){
+ if(!c?.id)return false;
+ if(exact&&(String(c.set||'').toLowerCase()!==r.set||String(c.collector_number||'').toLowerCase()!==r.cn.toLowerCase()))return false;
+ return moxKey(c.name)===moxKey(r.name)||(!r.name.includes(' // ')&&(c.card_faces||[]).some(f=>moxKey(f.name)===moxKey(r.name)));
+}
+function moxIdentifier(r,exact){return exact&&r.set&&r.cn?{set:r.set,collector_number:r.cn}:{name:r.name}}
+async function moxLookup(rows,exact,alive){
+ const ids=[...new Map(rows.map(r=>{const id=moxIdentifier(r,exact);return [JSON.stringify(id),id]})).values()],found=[];
+ for(let i=0;i<ids.length;i+=75){
+  if(!alive())throw Error('Importación cancelada.');
+  const response=await api('https://api.scryfall.com/cards/collection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifiers:ids.slice(i,i+75)})});
+  if(!Array.isArray(response.data))throw Error('Scryfall devolvió una respuesta inesperada.');
+  found.push(...response.data);
+ }
+ return found;
+}
+async function moxResolve(rows,allowFallback,alive,status){
+ const exact=rows.filter(r=>r.set&&r.cn),named=rows.filter(r=>!r.set||!r.cn);
+ status('Validando '+rows.length+' entradas en Scryfall…');
+ const prints=await moxLookup(exact,true,alive);
+ if(!alive())throw Error('Importación cancelada.');
+ const missingPrints=exact.filter(r=>!prints.some(c=>moxMatches(c,r,true)));
+ const byName=await moxLookup([...named,...(allowFallback?missingPrints:[])],false,alive);
+ if(!alive())throw Error('Importación cancelada.');
+ const missing=[],changes=[],resolved=[];
+ for(const r of rows){
+  const hasPrinting=!!(r.set&&r.cn);
+  let c=hasPrinting?prints.find(x=>moxMatches(x,r,true)):byName.find(x=>moxMatches(x,r,false));
+  if(!c&&hasPrinting&&allowFallback){c=byName.find(x=>moxMatches(x,r,false));if(c)changes.push(r.name+' ('+r.set.toUpperCase()+') '+r.cn+' → ('+String(c.set||'').toUpperCase()+') '+(c.collector_number||'') )}
+  if(!c)missing.push(r.name+(hasPrinting?' ('+r.set.toUpperCase()+') '+r.cn:''));
+  else resolved.push({r,c});
+ }
+ if(missing.length)throw Error('No se encontraron '+missing.length+' entradas: '+missing.slice(0,12).join('; ')+(missing.length>12?'…':'')+'. Corrige la lista'+(!allowFallback&&missingPrints.length?' o habilita otra edición.':'.')+' No se creó ningún mazo.');
+ const commanderIds=resolved.filter(x=>x.r.cmd).map(x=>oid(x.c));
+ if(new Set(commanderIds).size!==commanderIds.length)throw Error('Selecciona comandantes distintos.');
+ const entries=[],cards=new Map();
+ for(const {r,c} of resolved){
+  cards.set(c.id,c);
+  const e=entries.find(x=>x.id===c.id&&x.cmd===r.cmd);
+  if(e)e.qty+=r.qty;else entries.push({id:c.id,qty:r.qty,cmd:r.cmd});
+ }
+ return {entries,cards,changes};
+}
+let moxSession=null;
+function moxStatus(msg,error=false){const el=$('moxstatus');if(el){el.textContent=msg;el.className=error?'notice error':'status'}}
+function moxLive(s){return moxSession===s&&$('modal').open&&$('moxroot')===s.root&&s.root.isConnected}
+function moxResetReview(){
+ const s=moxSession;if(!s||!moxLive(s))return;
+ s.parsed=null;s.raw=null;$('moxpreview').innerHTML='';$('moxcommit').disabled=true;moxStatus('');
+}
+function moxModal(){
+ detailId=null;
+ modal('Importar desde Moxfield',`<div id="moxroot" class="stack">
+ <label>Nombre del nuevo mazo<input id="moxname" value="Mazo de Moxfield" maxlength="120"></label>
+ <label>Enlace de Moxfield (opcional)<input id="moxurl" type="url" placeholder="https://moxfield.com/decks/…" autocomplete="off"></label>
+ ${btn('Abrir Moxfield','moxopen')}
+ <small>En Moxfield, abre Download / Export y elige <strong>Copy for Moxfield</strong> para conservar edición y número de colección, o Copy Plain Text. Pega el resultado aquí.</small>
+ <label>Lista exportada<textarea id="moxtext" spellcheck="false" placeholder="Commander\n1 Quintorius, Field Historian (STX) 220\nDeck\n1 Sol Ring (C21) 263\n10 Plains"></textarea></label>
+ <div class="flex">${btn('Pegar lista','moxpaste')}${btn('Cargar TXT','moxfile')}<input id="moxfileinput" type="file" accept=".txt,text/plain" hidden>${btn('Revisar lista','moxreview','','primary')}</div>
+ <div id="moxpreview" class="stack"></div>
+ <label class="check"><input id="moxfallback" type="checkbox"> Permitir otra edición si no se encuentra la indicada (se informará antes de guardar).</label>
+ <button type="button" id="moxcommit" class="primary" data-action="moxcommit" disabled>Crear mazo</button>
+ <p id="moxstatus" class="status" role="status" aria-live="polite"></p>
+ </div>`);
+ const s=moxSession={root:$('moxroot'),parsed:null,raw:null,busy:false};
+ $('moxtext').addEventListener('input',moxResetReview);
+ $('moxfileinput').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f||!moxLive(s)||s.busy)return;
+  try{if(f.size>200000)throw Error('El archivo TXT es demasiado grande.');const raw=await f.text();if(!moxLive(s))return;$('moxtext').value=raw;if($('moxname').value==='Mazo de Moxfield')$('moxname').value=f.name.replace(/\.txt$/i,'');moxReview()}catch(err){if(moxLive(s))moxStatus(err.message,true)}
+ });
+}
+function moxReview(){
+ const s=moxSession;if(!s||!moxLive(s)||s.busy)return;
+ moxResetReview();
+ try{
+  const raw=$('moxtext').value;if(raw.length>200000)throw Error('La lista es demasiado grande.');
+  const parsed=moxParse(raw);s.raw=raw;s.parsed=parsed;
+  const selected=parsed.rows.map((r,i)=>r.cmd?i:null).filter(i=>i!==null);
+  const options=chosen=>'<option value="">Sin seleccionar</option>'+parsed.rows.map((r,i)=>r.qty===1?`<option value="${i}" ${chosen===i?'selected':''}>${E(r.name+(r.set?' · '+r.set.toUpperCase()+' '+r.cn:''))}</option>`:'').join('');
+  $('moxpreview').innerHTML=`<div class="panel stack"><strong>${parsed.total} cartas · ${parsed.rows.filter(r=>r.set).reduce((n,r)=>n+r.qty,0)} con edición indicada</strong>
+    ${parsed.ignored?`<small>${parsed.ignored} cartas de sideboard, maybeboard, companion o tokens excluidas.</small>`:''}
+    ${parsed.foil?`<small>${parsed.foil} copias con acabado especial. Grimoire conserva edición y cantidad, no registra foil por separado.</small>`:''}
+    <label>Comandante 1<select id="moxcmd1">${options(selected[0])}</select></label>
+    <label>Comandante 2 (opcional)<select id="moxcmd2">${options(selected[1])}</select></label>
+    <small id="moxsummary"></small>
+    ${selected.length?'':'<small>La lista no distingue comandantes. Selecciónalos para mantener la zona de mando.</small>'}</div>`;
+  const update=()=>{const a=$('moxcmd1').value,b=$('moxcmd2').value;const valid=!a||!b||moxKey(parsed.rows[Number(a)].name)!==moxKey(parsed.rows[Number(b)].name);const n=Number(a!=='')+Number(b!=='');$('moxsummary').textContent=valid?`${n} comandante(s) · ${parsed.total-n} en mazo principal`:'Elige dos comandantes distintos.';$('moxcommit').disabled=!valid};
+  $('moxcmd1').addEventListener('change',update);$('moxcmd2').addEventListener('change',update);update();
+  moxStatus('Revisa los comandantes antes de crear el mazo.');
+ }catch(e){moxStatus(e.message,true)}
+}
+async function moxCommit(){
+ const s=moxSession;if(!s||!moxLive(s)||s.busy||!s.parsed||s.raw!==$('moxtext').value)return;
+ const name=$('moxname').value.trim();if(!name){moxStatus('Escribe un nombre para el mazo.',true);return}
+ const indices=[$('moxcmd1').value,$('moxcmd2').value].filter(v=>v!=='').map(Number);
+ if(indices.length===2&&moxKey(s.parsed.rows[indices[0]].name)===moxKey(s.parsed.rows[indices[1]].name)){moxStatus('Selecciona dos comandantes distintos.',true);return}
+ if(!indices.length&&!confirm('No seleccionaste un comandante. ¿Crear el mazo sin zona de mando?'))return;
+ const rows=s.parsed.rows.map((r,i)=>({...r,cmd:indices.includes(i)})),allowFallback=$('moxfallback').checked;
+ const controls=[...s.root.querySelectorAll('input,textarea,select,button')];
+ const disabled=controls.map(el=>el.disabled);s.busy=true;controls.forEach(el=>el.disabled=true);
+ try{
+  const result=await moxResolve(rows,allowFallback,()=>moxLive(s),msg=>{if(moxLive(s))moxStatus(msg)});
+  if(!moxLive(s))return;
+  if(result.changes.length&&!confirm('Se usarán otras ediciones en '+result.changes.length+' entradas:\n'+result.changes.slice(0,12).join('\n')+(result.changes.length>12?'\n…':'')+'\n¿Confirmar creación del mazo?')){moxStatus('Importación cancelada. Puedes editar la lista.');return}
+  for(const c of result.cards.values())remember(c);
+  createDeck(name,result.entries);toast('Mazo de Moxfield importado · '+rows.reduce((n,r)=>n+r.qty,0)+' cartas.');
+ }catch(e){if(moxLive(s))moxStatus(e.message,true)}
+ finally{s.busy=false;if(moxLive(s))controls.forEach((el,i)=>el.disabled=disabled[i])}
+}
+Object.assign(actions,{
+ moxfield:moxModal,
+ moxopen:()=>{try{window.open(moxUrl($('moxurl').value),'_blank','noopener,noreferrer')}catch(e){moxStatus(e.message,true)}},
+ moxpaste:async()=>{const s=moxSession;if(!s||!moxLive(s)||s.busy)return;try{const value=await navigator.clipboard.readText();if(!moxLive(s))return;if(!value.trim())throw Error('Portapapeles vacío.');$('moxtext').value=value;moxReview()}catch{if(moxLive(s)){$('moxtext').focus();moxStatus('Pega la lista manualmente en el cuadro de texto.')}}},
+ moxfile:()=>$('moxfileinput').click(),
+ moxreview:moxReview,
+ moxcommit:moxCommit
+});
+
 for(const id of ['brand','mobilebrand'])$(id).innerHTML=icon('logo')+'<div><strong>GRIMOIRE</strong><div class="eyebrow" style="font-size:8px">COMMANDER STUDIO</div></div>';render();api('https://api.scryfall.com/symbology').then(data=>{symbols=Object.fromEntries((data.data||[]).map(s=>[s.symbol,s.svg_uri]));$('netstatus').textContent='Scryfall conectado';if(page==='library'&&!searchBusy)render()}).catch(()=>{$('netstatus').textContent='Scryfall no disponible'});
 </script></body></html>
